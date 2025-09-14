@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZK Privacy Voting | Starknet</title>
+    <script src="https://unpkg.com/starknet@5.24.3/dist/starknet.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Space+Mono:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Orbitron', monospace;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 25%, #16213e 50%, #0f3460 75%, #533483 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        
+        .cyber-card {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            box-shadow: 0 8px 32px rgba(59, 130, 246, 0.15);
+            transition: all 0.3s ease;
+            position: relative;
+        }
+        
+        .cyber-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: radial-gradient(600px circle at var(--mouse-x, 0) var(--mouse-y, 0), rgba(59, 130, 246, 0.1), transparent 40%);
+            border-radius: inherit;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+        }
+        
+        .cyber-card:hover::before {
+            opacity: 1;
+        }
+        
+        .cyber-card:hover {
+            transform: translateY(-2px);
+            border-color: rgba(59, 130, 246, 0.6);
+            box-shadow: 0 20px 40px rgba(59, 130, 246, 0.25);
+        }
+        
+        .cyber-btn {
+            background: linear-gradient(45deg, #3b82f6, #8b5cf6);
+            border: 1px solid rgba(59, 130, 246, 0.5);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .cyber-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: left 0.6s;
+        }
+        
+        .cyber-btn:hover::before {
+            left: 100%;
+        }
+        
+        .cyber-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 10px 25px rgba(59, 130, 246, 0.4);
+        }
+        
+        .loading-spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid rgba(59, 130, 246, 0.3);
+            border-top: 3px solid #3b82f6;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 16px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .matrix-char {
+            position: absolute;
+            color: #00ff41;
+            font-family: 'Space Mono', monospace;
+            font-size: 14px;
+            animation: fall linear infinite;
+            opacity: 0.7;
+        }
+        
+        @keyframes fall {
+            0% { transform: translateY(-100vh); opacity: 0; }
+            10% { opacity: 0.7; }
+            90% { opacity: 0.7; }
+            100% { transform: translateY(100vh); opacity: 0; }
+        }
+        
+        .particle {
+            position: absolute;
+            width: 2px;
+            height: 2px;
+            background: #3b82f6;
+            border-radius: 50%;
+            animation: float linear infinite;
+        }
+        
+        @keyframes float {
+            0% { transform: translateY(100vh) translateX(0); opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { transform: translateY(-100vh) translateX(50px); opacity: 0; }
+        }
+        
+        .node {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background: #8b5cf6;
+            border-radius: 50%;
+            box-shadow: 0 0 10px #8b5cf6;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 0.8; }
+            50% { transform: scale(1.2); opacity: 1; }
+        }
+        
+        .connection-line {
+            position: absolute;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, #8b5cf6, transparent);
+            animation: flow 3s linear infinite;
+        }
+        
+        @keyframes flow {
+            0% { opacity: 0; }
+            50% { opacity: 0.6; }
+            100% { opacity: 0; }
+        }
+        
+        #status.active {
+            animation: glow 2s ease-in-out infinite alternate;
+        }
+        
+        @keyframes glow {
+            from { box-shadow: 0 0 20px rgba(59, 130, 246, 0.5); }
+            to { box-shadow: 0 0 30px rgba(59, 130, 246, 0.8); }
+        }
+
+        .vote-option {
+            background: rgba(15, 23, 42, 0.6);
+            border: 2px solid rgba(59, 130, 246, 0.3);
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+
+        .vote-option:hover {
+            border-color: rgba(59, 130, 246, 0.8);
+            background: rgba(15, 23, 42, 0.9);
+        }
+
+        .vote-option.selected {
+            border-color: #00ff41;
+            background: rgba(0, 255, 65, 0.1);
+        }
+    </style>
+</head>
+<body class="text-white">
+    <!-- Background Effects -->
+    <div id="matrixBg" class="fixed inset-0 pointer-events-none z-0"></div>
+    <div id="particles" class="fixed inset-0 pointer-events-none z-0"></div>
+    <div id="neuralNetwork" class="fixed inset-0 pointer-events-none z-0 opacity-30"></div>
+
+    <!-- Main Content -->
+    <div class="relative z-10 min-h-screen flex flex-col">
+        <!-- Header -->
+        <header class="container mx-auto px-4 py-6">
+            <div class="cyber-card rounded-2xl p-6 text-center">
+                <h1 class="text-4xl md:text-6xl font-black mb-4 bg-gradient-to-r from-blue-400 via-purple-500 to-cyan-400 bg-clip-text text-transparent">
+                    ZK PRIVACY VOTING
+                </h1>
+                <p class="text-xl text-gray-300 font-mono">
+                    Anonymous • Verifiable • Decentralized
+                </p>
+            </div>
+        </header>
+
+        <!-- Main Interface -->
+        <main class="container mx-auto px-4 flex-1 flex items-center">
+            <div class="w-full max-w-4xl mx-auto grid md:grid-cols-2 gap-8">
+                <!-- Voting Interface -->
+                <div class="cyber-card rounded-2xl p-8">
+                    <h2 class="text-2xl font-bold mb-6 text-center text-cyan-400">
+                        🗳️ CAST YOUR VOTE
+                    </h2>
+                    
+                    <div class="space-y-4 mb-8" id="votingOptions">
+                        <div class="vote-option rounded-xl p-4" data-option="A">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-4 h-4 rounded-full border-2 border-blue-400"></div>
+                                <span class="text-lg font-mono">Option A: Proposal Alpha</span>
+                            </div>
+                        </div>
+                        <div class="vote-option rounded-xl p-4" data-option="B">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-4 h-4 rounded-full border-2 border-blue-400"></div>
+                                <span class="text-lg font-mono">Option B: Proposal Beta</span>
+                            </div>
+                        </div>
+                        <div class="vote-option rounded-xl p-4" data-option="C">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-4 h-4 rounded-full border-2 border-blue-400"></div>
+                                <span class="text-lg font-mono">Option C: Proposal Gamma</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4">
+                        <button 
+                            id="connectBtn" 
+                            onclick="connectWallet()" 
+                            class="cyber-btn w-full py-4 px-6 rounded-xl text-lg font-bold text-white"
+                        >
+                            CONNECT WALLET
+                        </button>
+                        
+                        <button 
+                            id="submitBtn" 
+                            onclick="submitVote()" 
+                            class="cyber-btn w-full py-4 px-6 rounded-xl text-lg font-bold text-white hidden"
+                        >
+                            SUBMIT ZK VOTE
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Status Display -->
+                <div class="cyber-card rounded-2xl p-8">
+                    <h2 class="text-2xl font-bold mb-6 text-center text-purple-400">
+                        🔐 SYSTEM STATUS
+                    </h2>
+                    
+                    <div id="status" class="text-center p-6 rounded-xl border border-gray-600 min-h-[200px] flex flex-col justify-center">
+                        <div class="text-gray-400 font-mono">
+                            <div class="text-lg mb-2">READY TO CONNECT</div>
+                            <div class="text-sm">Connect your wallet to begin</div>
+                        </div>
+                    </div>
+
+                    <div class="mt-8 space-y-4">
+                        <div class="text-sm text-gray-400">
+                            <div class="flex justify-between">
+                                <span>Wallet:</span>
+                                <span class="text-cyan-400" id="walletType">Braavos/ArgentX</span>
+                            </div>
+                        </div>
+                        <div class="text-sm text-gray-400">
+                            <div class="flex justify-between">
+                                <span>Network:</span>
+                                <span class="text-blue-400">Starknet Sepolia</span>
+                            </div>
+                        </div>
+                        <div class="text-sm text-gray-400">
+                            <div class="flex justify-between">
+                                <span>ZK Proof:</span>
+                                <span class="text-purple-400">STARK</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Footer -->
+        <footer class="container mx-auto px-4 py-6 text-center">
+            <div class="text-gray-400 text-sm font-mono">
+                Powered by Starknet • Zero-Knowledge Privacy • Decentralized Voting
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        let provider, account, contract;
+        let selectedOption = null;
+
+        // Initialize visual effects
+        window.addEventListener('load', () => {
+            createMatrixRain();
+            createFloatingParticles();
+            createNeuralNetwork();
+            initializeVotingOptions();
+        });
+
+        function initializeVotingOptions() {
+            const options = document.querySelectorAll('.vote-option');
+            options.forEach(option => {
+                option.addEventListener('click', () => {
+                    // Remove previous selection
+                    options.forEach(opt => opt.classList.remove('selected'));
+                    // Add selection to clicked option
+                    option.classList.add('selected');
+                    selectedOption = option.dataset.option;
+                });
+            });
+        }
+
+        function createMatrixRain() {
+            const matrix = document.getElementById('matrixBg');
+            const chars = '01ZKΛΠΣΔΦΨΩ∀∃∈∉∅⊂⊃⊆⊇∧∨¬→↔∎';
+            
+            for (let i = 0; i < 50; i++) {
+                const char = document.createElement('div');
+                char.className = 'matrix-char';
+                char.textContent = chars[Math.floor(Math.random() * chars.length)];
+                char.style.left = Math.random() * 100 + '%';
+                char.style.animationDuration = (Math.random() * 3 + 2) + 's';
+                char.style.animationDelay = Math.random() * 2 + 's';
+                matrix.appendChild(char);
+            }
+        }
+
+        function createFloatingParticles() {
+            const container = document.getElementById('particles');
+            
+            for (let i = 0; i < 30; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'particle';
+                particle.style.left = Math.random() * 100 + '%';
+                particle.style.animationDuration = (Math.random() * 10 + 5) + 's';
+                particle.style.animationDelay = Math.random() * 5 + 's';
+                container.appendChild(particle);
+            }
+        }
+
+        function createNeuralNetwork() {
+            const network = document.getElementById('neuralNetwork');
+            const nodes = [];
+            
+            for (let i = 0; i < 8; i++) {
+                const node = document.createElement('div');
+                node.className = 'node';
+                node.style.left = Math.random() * 100 + '%';
+                node.style.top = Math.random() * 100 + '%';
+                node.style.animationDelay = Math.random() * 2 + 's';
+                network.appendChild(node);
+                nodes.push(node);
+            }
+            
+            for (let i = 0; i < nodes.length; i++) {
+                for (let j = i + 1; j < nodes.length; j++) {
+                    if (Math.random() > 0.7) {
+                        const line = document.createElement('div');
+                        line.className = 'connection-line';
+                        line.style.left = parseFloat(nodes[i].style.left) + '%';
+                        line.style.top = parseFloat(nodes[i].style.top) + '%';
+                        line.style.width = Math.abs(parseFloat(nodes[j].style.left) - parseFloat(nodes[i].style.left)) + '%';
+                        line.style.animationDelay = Math.random() * 3 + 's';
+                        network.appendChild(line);
+                    }
+                }
+            }
+        }
+
+        async function connectWallet() {
+            const statusEl = document.getElementById('status');
+            const connectBtn = document.getElementById('connectBtn');
+            const submitBtn = document.getElementById('submitBtn');
+            
+            statusEl.innerHTML = `
+                <div class="loading-spinner"></div>
+                <div class="text-cyan-400 font-mono">Establishing Quantum Link...</div>
+                <div class="text-xs text-gray-500 mt-2">Initializing secure connection</div>
+            `;
+            statusEl.classList.add('active');
+            
+            try {
+                // Check if wallet is installed
+                if (typeof window.starknet === 'undefined') {
+                    throw new Error("Starknet wallet not detected. Please install ArgentX or Braavos.");
+                }
+
+                // Connect to wallet
+                await window.starknet.enable({ starknetVersion: "v5" });
+                
+                if (!window.starknet.isConnected) {
+                    throw new Error("Failed to connect to wallet. Please try again.");
+                }
+
+                account = window.starknet.account;
+                provider = new starknet.RpcProvider({ 
+                    nodeUrl: 'https://starknet-sepolia.public.blastapi.io/rpc/v0_7'
+                });
+                
+                statusEl.innerHTML = `
+                    <div class="text-green-400 font-mono text-lg">CONNECTION ESTABLISHED</div>
+                    <div class="text-cyan-400 font-mono">${account.address.slice(0, 8)}...${account.address.slice(-6)}</div>
+                    <div class="text-xs text-green-500 mt-2">● Quantum-encrypted channel active</div>
+                `;
+                
+                connectBtn.classList.add('hidden');
+                submitBtn.classList.remove('hidden');
+                
+                // Initialize contract (using mock address for demo)
+                const mockContractAddress = "0x1234567890abcdef1234567890abcdef12345678";
+                const abi = [
+                    {
+                        "type": "function",
+                        "name": "submit_vote",
+                        "inputs": [
+                            { "name": "vote_option", "type": "core::felt252" },
+                            { "name": "zk_proof", "type": "core::felt252" }
+                        ],
+                        "outputs": [{ "type": "core::bool" }],
+                        "state_mutability": "external"
+                    }
+                ];
+                
+                contract = new starknet.Contract(abi, mockContractAddress, provider);
+                if (account) {
+                    contract.connect(account);
+                }
+                
+            } catch (error) {
+                console.error("Wallet connection error:", error);
+                statusEl.innerHTML = `
+                    <div class="text-red-400 font-mono text-lg">CONNECTION FAILED</div>
+                    <div class="text-red-300 text-sm">${error.message}</div>
+                    <div class="text-xs text-gray-500 mt-2">● Retry connection or install wallet</div>
+                `;
+                statusEl.classList.remove('active');
+            }
+        }
+
+        async function submitVote() {
+            if (!selectedOption) {
+                alert('Please select a voting option first!');
+                return;
+            }
+
+            const statusEl = document.getElementById('status');
+            
+            statusEl.innerHTML = `
+                <div class="loading-spinner"></div>
+                <div class="text-purple-400 font-mono">Generating ZK Proof...</div>
+                <div class="text-xs text-gray-500 mt-2">Computing zero-knowledge attestation</div>
+            `;
+            statusEl.classList.add('active');
+            
+            try {
+                // Simulate ZK proof generation
+                await new Promise(resolve => setTimeout(resolve, 2000));
+                
+                // Generate mock proof based on selected option
+                const voteOptionFelt = starknet.shortString.encodeShortString(selectedOption);
+                const mockProof = Math.floor(Math.random() * 1000000);
+                
+                statusEl.innerHTML = `
+                    <div class="text-yellow-400 font-mono">Submitting to Blockchain...</div>
+                    <div class="text-xs text-gray-500 mt-2">Broadcasting encrypted vote</div>
+                `;
+                
+                // Simulate blockchain submission
+                await new Promise(resolve => setTimeout(resolve, 3000));
+                
+                // Mock transaction hash
+                const mockTxHash = "0x" + Math.random().toString(16).substr(2, 64);
+                
+                statusEl.innerHTML = `
+                    <div class="text-green-400 font-mono text-lg">VOTE SUBMITTED ✓</div>
+                    <div class="text-cyan-400 text-sm">Option: ${selectedOption}</div>
+                    <div class="text-purple-400 text-xs mt-1">Tx: ${mockTxHash.slice(0, 16)}...</div>
+                    <div class="text-green-500 text-xs mt-2">● Vote recorded with zero-knowledge privacy</div>
+                `;
+                
+                // Reset selection
+                document.querySelectorAll('.vote-option').forEach(opt => opt.classList.remove('selected'));
+                selectedOption = null;
+                
+            } catch (error) {
+                console.error("Vote submission error:", error);
+                statusEl.innerHTML = `
+                    <div class="text-red-400 font-mono text-lg">VOTE FAILED ✗</div>
+                    <div class="text-red-300 text-sm">${error.message}</div>
+                    <div class="text-xs text-gray-500 mt-2">● Please try again</div>
+                `;
+                statusEl.classList.remove('active');
+            }
+        }
+
+        // Mouse tracking for card effects
+        document.addEventListener('mousemove', (e) => {
+            const cards = document.querySelectorAll('.cyber-card');
+            cards.forEach(card => {
+                const rect = card.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                
+                card.style.setProperty('--mouse-x', x + 'px');
+                card.style.setProperty('--mouse-y', y + 'px');
+            });
+        });
+    </script>
+</body>
+</html>

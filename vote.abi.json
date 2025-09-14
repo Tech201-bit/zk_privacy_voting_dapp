@@ -1,0 +1,58 @@
+[
+  {
+    "type": "enum",
+    "name": "core::bool",
+    "variants": [
+      {
+        "name": "False",
+        "type": "()"
+      },
+      {
+        "name": "True",
+        "type": "()"
+      }
+    ]
+  },
+  {
+    "type": "function",
+    "name": "submit_proof",
+    "inputs": [
+      {
+        "name": "proof",
+        "type": "core::felt252"
+      },
+      {
+        "name": "public_input",
+        "type": "core::felt252"
+      }
+    ],
+    "outputs": [
+      {
+        "type": "core::bool"
+      }
+    ],
+    "state_mutability": "external"
+  },
+  {
+    "type": "function",
+    "name": "is_proof_valid",
+    "inputs": [
+      {
+        "name": "proof_hash",
+        "type": "core::felt252"
+      }
+    ],
+    "outputs": [
+      {
+        "type": "core::bool"
+      }
+    ],
+    "state_mutability": "view"
+  },
+  {
+    "type": "event",
+    "name": "zk_privacy_voting_dapp::vote::Event",
+    "kind": "enum",
+    "variants": []
+  }
+]
